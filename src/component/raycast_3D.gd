@@ -180,7 +180,6 @@ func randomize_transform(base_transform: Transform3D) -> Transform3D:
 	var rot_variance = settings.get(Settings.RANDOMIZE_ROTATION, Vector3.ZERO) as Vector3
 	rot_variance = _deg_to_rad(rot_variance)
 	var scale_variance = settings.get(Settings.RANDOMIZE_SCALE, Vector3.ZERO) as Vector3
-	print(rot_variance)
 	# 1. RANDOM ROTATION
 	if rotation_enabled:
 		for i in range(3):
