@@ -13,12 +13,22 @@ const _VALID_VISUAL_INSTANCES = ["MeshInstance3D","MultiMeshInstance3D", "Decal"
 
 const POSITION = &"position"
 const NORMAL = &"normal"
+const COLLIDER = &"collider"
 const TRANSFORM = &"transform"
 
 var terrain_3D
 var plane:=Plane(Vector3.UP, 0.0)
 var raycast_distance:float = 2000
 var settings:Dictionary
+
+## Reused for every physics ray (both engine versions).
+var _query:= PhysicsRayQueryParameters3D.new()
+## PhysicsIntersectRayResult3D on 4.8+, null before. Untyped so 4.7 parses this file.
+var _ray_result
+
+func _init() -> void:
+	if ClassDB.class_has_method("PhysicsDirectSpaceState3D", "intersect_ray_into"):
+		_ray_result = ClassDB.instantiate("PhysicsIntersectRayResult3D")
 
 func on_settings_changed():
 	raycast_distance = get_setting(Settings.RAYCAST_DISTANCE, 2000)
@@ -36,8 +46,12 @@ func get_raycast_collision(viewport: Viewport) -> Variant:
 	var terrain_3D_allow_all_col = settings.get(Settings.TERRAIN_USE_ALL_COL, false)
 	
 	if raycast_mode == RaycastMode.FREE or (raycast_mode == RaycastMode.TERRAIN_3D and terrain_3D_allow_all_col):
-		var collision_data := ViewportCast.raycast(viewport, raycast_distance)
-		if not collision_data.is_empty():
+		var camera:Camera3D = viewport.get_camera_3d()
+		var mouse_pos:Vector2 = viewport.get_mouse_position()
+		var origin:Vector3 = camera.project_ray_origin(mouse_pos)
+		var end:Vector3 = origin + camera.project_ray_normal(mouse_pos) * raycast_distance
+		var collision_data = _cast_ray(camera.get_world_3d(), origin, end)
+		if collision_data != null:
 			return collision_data
 	elif raycast_mode == RaycastMode.PLANE:
 		var raycast_position:Variant = ViewportCast.raycast_plane(viewport, plane, raycast_distance)
@@ -78,13 +92,9 @@ func get_collision_at_point(world:World3D, point:Vector3, normal:Vector3, reach:
 	if raycast_mode == RaycastMode.FREE or (raycast_mode == RaycastMode.TERRAIN_3D and terrain_3D_allow_all_col):
 		if world == null:
 			return null
-		var query := PhysicsRayQueryParameters3D.create(point + normal * reach, point - normal * reach)
-		var collision_data := world.direct_space_state.intersect_ray(query)
-		if not collision_data.is_empty():
-			return {
-				POSITION: collision_data.position,
-				NORMAL: collision_data.normal,
-			}
+		var collision_data = _cast_ray(world, point + normal * reach, point - normal * reach)
+		if collision_data != null:
+			return collision_data
 	elif raycast_mode == RaycastMode.PLANE:
 		var plane_normal = plane.normal
 		if plane_normal.dot(normal) < 0:
@@ -111,6 +121,32 @@ func get_collision_at_point(world:World3D, point:Vector3, normal:Vector3, reach:
 		}
 	return null
 
+
+
+## Physics ray from -> to. Returns {POSITION, NORMAL, COLLIDER} or null.
+## Uses intersect_ray_into with a reused result object on 4.8+ (much faster), intersect_ray before.
+func _cast_ray(world:World3D, from:Vector3, to:Vector3) -> Variant:
+	_query.from = from
+	_query.to = to
+	var space = world.direct_space_state #^ untyped: a typed space makes 4.7 reject intersect_ray_into
+	#^ when <4.8 is dropped: type space/_ray_result, delete the dict branch
+	if _ray_result != null:
+		# Only trust the bool: on a miss the result object keeps the previous hit's data.
+		if not space.intersect_ray_into(_query, _ray_result):
+			return null
+		return {
+			POSITION: _ray_result.position,
+			NORMAL: _ray_result.normal,
+			COLLIDER: _ray_result.collider,
+		}
+	var collision_data:Dictionary = space.intersect_ray(_query)
+	if collision_data.is_empty():
+		return null
+	return {
+		POSITION: collision_data.position,
+		NORMAL: collision_data.normal,
+		COLLIDER: collision_data.collider,
+	}
 
 
 func get_visual_instances(viewport:Viewport, cursor_node:Node, ignore_nodes:=[]) -> Node:
