@@ -68,6 +68,48 @@ func get_raycast_collision(viewport: Viewport) -> Variant:
 	return null
 
 
+## Like get_raycast_collision, but probes the surface at a world point (along -normal) instead of under the mouse.
+## reach is how far above/below the point to search. Returns {POSITION, NORMAL} or null.
+func get_collision_at_point(world:World3D, point:Vector3, normal:Vector3, reach:float) -> Variant:
+	var raycast_mode = settings.get(Settings.RAYCAST_MODE, 0)
+	var terrain_3D_allow_all_col = settings.get(Settings.TERRAIN_USE_ALL_COL, false)
+	normal = normal.normalized()
+
+	if raycast_mode == RaycastMode.FREE or (raycast_mode == RaycastMode.TERRAIN_3D and terrain_3D_allow_all_col):
+		if world == null:
+			return null
+		var query := PhysicsRayQueryParameters3D.create(point + normal * reach, point - normal * reach)
+		var collision_data := world.direct_space_state.intersect_ray(query)
+		if not collision_data.is_empty():
+			return {
+				POSITION: collision_data.position,
+				NORMAL: collision_data.normal,
+			}
+	elif raycast_mode == RaycastMode.PLANE:
+		var plane_normal = plane.normal
+		if plane_normal.dot(normal) < 0:
+			plane_normal = -plane_normal
+		return {
+			POSITION: plane.project(point),
+			NORMAL: plane_normal,
+		}
+	if raycast_mode == RaycastMode.TERRAIN_3D: #^ must be "if" so if allow all col fails it can come here
+		if not is_instance_valid(terrain_3D):
+			return null
+		if not terrain_3D.owner == EditorInterface.get_edited_scene_root():
+			return null
+		var height = terrain_3D.data.get_height(point)
+		if is_nan(height) or height > 3.4e38:
+			return null
+		var terrain_position = Vector3(point.x, height, point.z)
+		var terrain_normal = terrain_3D.data.get_normal(terrain_position)
+		if is_nan(terrain_normal.y):
+			return null
+		return {
+			POSITION: terrain_position,
+			NORMAL: terrain_normal,
+		}
+	return null
 
 
 

@@ -60,6 +60,20 @@ static func get_transformed_raycast_result(apply_randomize:=false):
 		return ins.raycast.get_final_transform(ins.last_raycast_result, apply_randomize)
 	
 
+## Surface hit at a world point (probing along -normal, up to reach either side), using the current raycast mode.
+## Returns {POSITION, NORMAL} or null.
+static func get_raycast_at_point(point:Vector3, normal:Vector3, reach:float):
+	var ins = get_instance()
+	var world:World3D = null
+	var viewport = ins._current_viewport
+	if is_instance_valid(viewport) and is_instance_valid(viewport.get_camera_3d()):
+		world = viewport.get_camera_3d().get_world_3d()
+	return ins.raycast.get_collision_at_point(world, point, normal, reach)
+
+## Applies the same snap/align/rotation/scale (and optional randomize) as get_transformed_raycast_result, to any raycast result.
+static func get_transformed_result(raycast_result:Dictionary, apply_randomize:=false):
+	return get_instance().raycast.get_final_transform(raycast_result, apply_randomize)
+
 static func set_terrain_3D(node:Node):
 	if not node.get_class() == "Terrain3D":
 		return
