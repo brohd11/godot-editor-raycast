@@ -3,6 +3,7 @@ extends Control
 
 const ClickState = preload("uid://c8l2o7cw3fklh") #! resolve UtilR.Inputs.ClickState
 
+## _CTRL variants mean the primary modifier: Cmd on macOS, Ctrl elsewhere.
 enum EventType{
 	NONE,
 	LMB_PRESSED,
@@ -88,18 +89,23 @@ func _check_event(callable:StringName, event):
 
 
 class DefaultHandle:
+	## Primary modifier: Cmd on macOS, Ctrl elsewhere.
+	## (On macOS, Ctrl+left-click arrives as a right click, so Ctrl can't be used there.)
+	static func is_primary_modifier(event:InputEventWithModifiers) -> bool:
+		return event.is_command_or_control_pressed()
+	
 	static func handle_mouse_button_input(event:InputEvent):
 		if not event is InputEventMouseButton:
 			return EventType.NONE
 		
 		var click_state = ClickState.get_click_state(event) as ClickState.State
-		var modifier = ClickState.get_click_modifier(event) as ClickState.Modifier
+		var primary = is_primary_modifier(event)
 		if click_state == ClickState.State.LMB_PRESSED:
-			if modifier == ClickState.Modifier.CTRL:
+			if primary:
 				return EventType.LMB_PRESSED_CTRL
 			return EventType.LMB_PRESSED
 		elif click_state == ClickState.State.LMB_RELEASED:
-			if modifier == ClickState.Modifier.CTRL:
+			if primary:
 				return EventType.LMB_RELEASED_CTRL
 			return EventType.LMB_RELEASED
 		elif click_state == ClickState.State.LMB_DOUBLE_CLICK:
@@ -121,13 +127,13 @@ class DefaultHandle:
 			return EventType.NONE
 		
 		var click_state = ClickState.get_click_state(event) as ClickState.State
-		var modifier = ClickState.get_click_modifier(event) as ClickState.Modifier
+		var primary = is_primary_modifier(event)
 		if click_state == ClickState.State.WHEEL_UP:
-			if modifier == ClickState.Modifier.CTRL:
+			if primary:
 				return EventType.WHEEL_UP_CTRL
 			
 		elif click_state == ClickState.State.WHEEL_DOWN:
-			if modifier == ClickState.Modifier.CTRL:
+			if primary:
 				return EventType.WHEEL_DOWN_CTRL
 		
 		return EventType.NONE
